@@ -45,6 +45,8 @@ export function Clubs() {
   const [showJoinRequests, setShowJoinRequests] = useState(false);
   const [selectedClubDetails, setSelectedClubDetails] = useState(null);
   const [showClubDetails, setShowClubDetails] = useState(false);
+  const [isEditingClub, setIsEditingClub] = useState(false);
+  const [clubEditData, setClubEditData] = useState({});
 
   const categories = [
     "All",
@@ -112,9 +114,10 @@ export function Clubs() {
       return;
     }
 
-    // President admin cannot join or directly manage clubs (only create)
+    // President admin cannot join or directly manage clubs (only create and update)
     if (user.role === 'president_admin') {
-      toast.error("President Admin can create clubs but cannot join or manage them. Assign a Club Admin to manage clubs.");
+      setSelectedClubDetails(club);
+      setShowClubDetails(true);
       return;
     }
 
@@ -132,8 +135,8 @@ export function Clubs() {
       }
     }
 
-    // Students can join clubs
-    if (user.role === 'student' || (!user.role && !user.isAdmin)) {
+    // Students and Academic Affairs can join clubs
+    if (user.role === 'student' || user.role === 'academic_affairs' || (!user.role && !user.isAdmin)) {
       setSelectedClub(club);
       setJoinFormData({
         fullName: user.name || "",
@@ -349,9 +352,56 @@ export function Clubs() {
       await apiService.deleteClub(clubId);
       await fetchClubs();
       toast.success("Club deleted successfully!");
+      setShowClubDetails(false);
     } catch (error) {
       console.error("Failed to delete club:", error);
       toast.error("Failed to delete club");
+    }
+  };
+
+  const handleUpdateClub = async (e) => {
+    e.preventDefault();
+
+    if (user?.role !== 'president_admin' && user?.role !== 'super_admin' && !(user?.role === 'club_admin' && user?.assignedClub?.toString() === selectedClubDetails._id)) {
+      toast.error("You don't have permission to update this club");
+      return;
+    }
+
+    try {
+      const updateData = {
+        name: clubEditData.name,
+        description: clubEditData.description,
+        category: clubEditData.category,
+        contactEmail: clubEditData.contactEmail,
+        contactPhone: clubEditData.contactPhone,
+        officeLocation: clubEditData.officeLocation,
+        website: clubEditData.website,
+        meetingSchedule: clubEditData.meetingSchedule,
+        requirements: clubEditData.requirements
+      };
+
+      const response = await fetch(`/api/clubs/${selectedClubDetails._id || selectedClubDetails.id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${user.token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(updateData)
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to update club');
+      }
+
+      const data = await response.json();
+      toast.success("Club updated successfully!");
+      setIsEditingClub(false);
+      await fetchClubs();
+      setSelectedClubDetails(data.club);
+    } catch (error) {
+      console.error("Failed to update club:", error);
+      toast.error(error.message || "Failed to update club");
     }
   };
 
@@ -842,30 +892,46 @@ export function Clubs() {
                       </div>
                     </div>
 
-                    <button
-                      onClick={() => handleJoinClub(club)}
-                      className={`w-full py-2 px-4 rounded-lg font-medium transition-colors ${
-                        user?.role === 'super_admin'
-                          ? "bg-blue-600 text-white hover:bg-blue-700"
-                          : user?.role === 'president_admin'
-                          ? "bg-gray-400 text-white cursor-not-allowed"
+                    {user?.role === 'president_admin' ? (
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => {
+                            setSelectedClubDetails(club);
+                            setShowClubDetails(true);
+                          }}
+                          className="flex-1 py-2 px-4 rounded-lg font-medium transition-colors bg-blue-600 text-white hover:bg-blue-700">
+                          Update Club
+                        </button>
+                        <button
+                          onClick={() => handleDeleteClub(club._id || club.id)}
+                          className="py-2 px-4 rounded-lg font-medium transition-colors bg-red-600 text-white hover:bg-red-700">
+                          <Trash2 className="w-5 h-5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleJoinClub(club)}
+                        className={`w-full py-2 px-4 rounded-lg font-medium transition-colors ${
+                          user?.role === 'super_admin'
+                            ? "bg-blue-600 text-white hover:bg-blue-700"
+                            : (user?.role === 'club_admin' && user?.assignedClub?.toString() === (club._id || club.id))
+                            ? "bg-green-600 text-white hover:bg-green-700"
+                            : user?.role === 'club_admin'
+                            ? "bg-gray-400 text-white cursor-not-allowed"
+                            : user?.role === 'academic_affairs'
+                            ? "bg-blue-600 text-white hover:bg-blue-700"
+                            : "bg-blue-600 text-white hover:bg-blue-700"
+                        }`}
+                        disabled={user?.role === 'club_admin' && user?.assignedClub?.toString() !== (club._id || club.id)}>
+                        {user?.role === 'super_admin'
+                          ? "Manage Club"
                           : (user?.role === 'club_admin' && user?.assignedClub?.toString() === (club._id || club.id))
-                          ? "bg-green-600 text-white hover:bg-green-700"
+                          ? "Manage My Club"
                           : user?.role === 'club_admin'
-                          ? "bg-gray-400 text-white cursor-not-allowed"
-                          : "bg-blue-600 text-white hover:bg-blue-700"
-                      }`}
-                      disabled={user?.role === 'president_admin' || (user?.role === 'club_admin' && user?.assignedClub?.toString() !== (club._id || club.id))}>
-                      {user?.role === 'super_admin'
-                        ? "Manage Club"
-                        : user?.role === 'president_admin'
-                        ? "View Only"
-                        : (user?.role === 'club_admin' && user?.assignedClub?.toString() === (club._id || club.id))
-                        ? "Manage My Club"
-                        : user?.role === 'club_admin'
-                        ? "Not Your Club"
-                        : "Join Club"}
-                    </button>
+                          ? "Not Your Club"
+                          : "Join Club"}
+                      </button>
+                    )}
                   </div>
                 </motion.div>
               ))
@@ -1008,54 +1074,197 @@ export function Clubs() {
               <div className="p-6">
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-xl font-bold text-gray-900">
-                    {selectedClubDetails.name} - Club Details
+                    {selectedClubDetails.name} - {isEditingClub ? 'Edit Club' : 'Club Details'}
                   </h2>
-                  <button
-                    onClick={() => setShowClubDetails(false)}
-                    className="text-gray-400 hover:text-gray-600">
-                    ✕
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                  <div>
-                    <h3 className="font-semibold text-gray-900 mb-3">Club Information</h3>
-                    <div className="space-y-2 text-sm">
-                      <p><span className="font-medium">Category:</span> {selectedClubDetails.category}</p>
-                      <p><span className="font-medium">Founded:</span> {selectedClubDetails.founded}</p>
-                      <p><span className="font-medium">Total Members:</span> {selectedClubDetails.members || 0}</p>
-                      <p><span className="font-medium">Status:</span> {selectedClubDetails.status}</p>
-                      {selectedClubDetails.website && (
-                        <p>
-                          <span className="font-medium">Website:</span> 
-                          <a href={selectedClubDetails.website} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline ml-1">
-                            {selectedClubDetails.website}
-                          </a>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <h3 className="font-semibold text-gray-900 mb-3">Contact Information</h3>
-                    <div className="space-y-2 text-sm">
-                      {selectedClubDetails.contactEmail && (
-                        <p><span className="font-medium">Email:</span> {selectedClubDetails.contactEmail}</p>
-                      )}
-                      {selectedClubDetails.contactPhone && (
-                        <p><span className="font-medium">Phone:</span> {selectedClubDetails.contactPhone}</p>
-                      )}
-                      {selectedClubDetails.officeLocation && (
-                        <p><span className="font-medium">Office:</span> {selectedClubDetails.officeLocation}</p>
-                      )}
-                    </div>
+                  <div className="flex items-center gap-2">
+                    {(user?.role === 'president_admin' || user?.role === 'super_admin' || (user?.role === 'club_admin' && user?.assignedClub?.toString() === selectedClubDetails._id)) && !isEditingClub && (
+                      <button
+                        onClick={() => {
+                          setIsEditingClub(true);
+                          setClubEditData({
+                            name: selectedClubDetails.name,
+                            description: selectedClubDetails.description,
+                            category: selectedClubDetails.category,
+                            contactEmail: selectedClubDetails.contactEmail || '',
+                            contactPhone: selectedClubDetails.contactPhone || '',
+                            officeLocation: selectedClubDetails.officeLocation || '',
+                            website: selectedClubDetails.website || '',
+                            meetingSchedule: selectedClubDetails.meetingSchedule || '',
+                            requirements: selectedClubDetails.requirements || ''
+                          });
+                        }}
+                        className="text-blue-600 hover:text-blue-800 px-3 py-1 rounded border border-blue-600 hover:bg-blue-50">
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        setShowClubDetails(false);
+                        setIsEditingClub(false);
+                      }}
+                      className="text-gray-400 hover:text-gray-600">
+                      ✕
+                    </button>
                   </div>
                 </div>
 
-                <div className="mb-6">
-                  <h3 className="font-semibold text-gray-900 mb-3">Description</h3>
-                  <p className="text-gray-600 text-sm">{selectedClubDetails.description}</p>
-                </div>
+                {isEditingClub ? (
+                  <form onSubmit={handleUpdateClub} className="space-y-4 mb-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Club Name *</label>
+                        <input
+                          type="text"
+                          value={clubEditData.name}
+                          onChange={(e) => setClubEditData({...clubEditData, name: e.target.value})}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Category *</label>
+                        <select
+                          value={clubEditData.category}
+                          onChange={(e) => setClubEditData({...clubEditData, category: e.target.value})}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                          {categories.filter((cat) => cat !== "All").map((cat) => (
+                            <option key={cat} value={cat}>{cat}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Description *</label>
+                      <textarea
+                        value={clubEditData.description}
+                        onChange={(e) => setClubEditData({...clubEditData, description: e.target.value})}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        rows="3"
+                        required
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Contact Email</label>
+                        <input
+                          type="email"
+                          value={clubEditData.contactEmail}
+                          onChange={(e) => setClubEditData({...clubEditData, contactEmail: e.target.value})}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Contact Phone</label>
+                        <input
+                          type="tel"
+                          value={clubEditData.contactPhone}
+                          onChange={(e) => setClubEditData({...clubEditData, contactPhone: e.target.value})}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Office Location</label>
+                        <input
+                          type="text"
+                          value={clubEditData.officeLocation}
+                          onChange={(e) => setClubEditData({...clubEditData, officeLocation: e.target.value})}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Website URL</label>
+                        <input
+                          type="url"
+                          value={clubEditData.website}
+                          onChange={(e) => setClubEditData({...clubEditData, website: e.target.value})}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Meeting Schedule</label>
+                      <input
+                        type="text"
+                        value={clubEditData.meetingSchedule}
+                        onChange={(e) => setClubEditData({...clubEditData, meetingSchedule: e.target.value})}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        placeholder="e.g., Every Friday at 3:00 PM"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Membership Requirements</label>
+                      <textarea
+                        value={clubEditData.requirements}
+                        onChange={(e) => setClubEditData({...clubEditData, requirements: e.target.value})}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        rows="2"
+                      />
+                    </div>
+
+                    <div className="flex gap-4 pt-4">
+                      <button
+                        type="submit"
+                        className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                        Save Changes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingClub(false)}
+                        className="px-6 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700">
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                      <div>
+                        <h3 className="font-semibold text-gray-900 mb-3">Club Information</h3>
+                        <div className="space-y-2 text-sm">
+                          <p><span className="font-medium">Category:</span> {selectedClubDetails.category}</p>
+                          <p><span className="font-medium">Founded:</span> {selectedClubDetails.founded}</p>
+                          <p><span className="font-medium">Total Members:</span> {selectedClubDetails.members || 0}</p>
+                          <p><span className="font-medium">Status:</span> {selectedClubDetails.status}</p>
+                          {selectedClubDetails.website && (
+                            <p>
+                              <span className="font-medium">Website:</span>
+                              <a href={selectedClubDetails.website} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline ml-1">
+                                {selectedClubDetails.website}
+                              </a>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <h3 className="font-semibold text-gray-900 mb-3">Contact Information</h3>
+                        <div className="space-y-2 text-sm">
+                          {selectedClubDetails.contactEmail && (
+                            <p><span className="font-medium">Email:</span> {selectedClubDetails.contactEmail}</p>
+                          )}
+                          {selectedClubDetails.contactPhone && (
+                            <p><span className="font-medium">Phone:</span> {selectedClubDetails.contactPhone}</p>
+                          )}
+                          {selectedClubDetails.officeLocation && (
+                            <p><span className="font-medium">Office:</span> {selectedClubDetails.officeLocation}</p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mb-6">
+                      <h3 className="font-semibold text-gray-900 mb-3">Description</h3>
+                      <p className="text-gray-600 text-sm">{selectedClubDetails.description}</p>
+                    </div>
+                  </>
+                )}
 
                 {/* Club Members List */}
                 <div className="mb-6">

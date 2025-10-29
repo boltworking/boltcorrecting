@@ -272,8 +272,23 @@ router.post('/', protect, presidentOrSuperAdmin, validateClub, async (req, res) 
 
 // @desc    Update club
 // @route   PUT /api/clubs/:id
-// @access  Private/Club Admin Only (assigned to this club)
-router.put('/:id', protect, clubAdminOnly, clubAdminOwnership, async (req, res) => {
+// @access  Private/Club Admin (assigned), President Admin, or Super Admin
+router.put('/:id', protect, async (req, res) => {
+  // Check authorization - club admin (assigned), president admin, or super admin
+  if (req.user.role === 'club_admin') {
+    const clubId = req.params.id;
+    if (!req.user.assignedClub || req.user.assignedClub.toString() !== clubId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. You can only update your assigned club.'
+      });
+    }
+  } else if (req.user.role !== 'president_admin' && req.user.role !== 'super_admin') {
+    return res.status(403).json({
+      success: false,
+      message: 'Access denied. Only club admin, president admin, or super admin can update clubs.'
+    });
+  }
   try {
     const { name, description, category, image, contactEmail, meetingSchedule, requirements, status } = req.body;
 
@@ -328,8 +343,8 @@ router.put('/:id', protect, clubAdminOnly, clubAdminOwnership, async (req, res) 
 
 // @desc    Delete club
 // @route   DELETE /api/clubs/:id
-// @access  Private/Super Admin Only
-router.delete('/:id', protect, superAdminOnly, async (req, res) => {
+// @access  Private/President Admin or Super Admin
+router.delete('/:id', protect, presidentOrSuperAdmin, async (req, res) => {
   try {
     const club = await Club.findById(req.params.id);
     if (!club) {

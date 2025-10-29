@@ -61,11 +61,17 @@ const setupAdminUsers = async () => {
 			console.log(`✅ Club admin created: ${clubAdminUsername}`);
 		}
 
-		// 2. Academic Affairs User
+		// 2. Academic Affairs User (Original)
 		const academicUsername = "dbu10101016";
 		const academicPassword = "Admin12345#";
 
 		let academicAffairs = await User.findOne({ username: academicUsername });
+
+		// 3. Academic Affairs User (Requested: dbu10101010)
+		const academicUsername2 = "dbu10101010";
+		const academicPassword2 = "Admin123#";
+
+		let academicAffairs2 = await User.findOne({ username: academicUsername2 });
 
 		if (academicAffairs) {
 			console.log(`📝 Updating existing academic affairs: ${academicUsername}`);
@@ -115,6 +121,54 @@ const setupAdminUsers = async () => {
 			console.log(`✅ Academic affairs created: ${academicUsername}`);
 		}
 
+		if (academicAffairs2) {
+			console.log(`📝 Updating existing academic affairs: ${academicUsername2}`);
+
+			// Update role and permissions
+			academicAffairs2.role = "academic_affairs";
+			academicAffairs2.isAcademicAffairs = true;
+			academicAffairs2.isAdmin = false;
+			academicAffairs2.isActive = true;
+			academicAffairs2.password = academicPassword2; // Will be hashed by pre-save hook
+
+			// Set academic responsibilities
+			academicAffairs2.academicResponsibilities = [
+				'academic_policy_advocacy',
+				'student_academic_support',
+				'curriculum_feedback_coordination',
+				'academic_complaint_resolution'
+			];
+
+			// Set role-based permissions
+			academicAffairs2.setRolePermissions();
+
+			await academicAffairs2.save();
+			console.log(`✅ Academic affairs updated: ${academicUsername2}`);
+		} else {
+			console.log(`➕ Creating new academic affairs: ${academicUsername2}`);
+
+			academicAffairs2 = await User.create({
+				name: "Academic Affairs Specialist",
+				username: academicUsername2,
+				password: academicPassword2,
+				email: "academic.affairs.specialist@dbu.edu.et",
+				department: "Academic Affairs",
+				year: "Staff",
+				role: "academic_affairs",
+				isAcademicAffairs: true,
+				isActive: true,
+				phoneNumber: "+251911000003",
+				academicResponsibilities: [
+					'academic_policy_advocacy',
+					'student_academic_support',
+					'curriculum_feedback_coordination',
+					'academic_complaint_resolution'
+				]
+			});
+
+			console.log(`✅ Academic affairs created: ${academicUsername2}`);
+		}
+
 		console.log("\n" + "=".repeat(60));
 		console.log("✅ ADMIN USERS SETUP COMPLETE");
 		console.log("=".repeat(60));
@@ -128,15 +182,23 @@ const setupAdminUsers = async () => {
 		console.log(`   Login Endpoint: POST /api/club-admin/login`);
 		console.log(`   Dashboard: GET /api/club-management/dashboard`);
 
-		console.log("\n👤 ACADEMIC AFFAIRS:");
+		console.log("\n👤 ACADEMIC AFFAIRS (Original):");
 		console.log(`   Username: ${academicUsername}`);
 		console.log(`   Password: ${academicPassword}`);
 		console.log(`   Role: academic_affairs`);
 		console.log(`   Login Endpoint: POST /api/academic-affairs/login`);
 		console.log(`   Dashboard: GET /api/academic-affairs/dashboard`);
 
+		console.log("\n👤 ACADEMIC AFFAIRS (Requested - dbu10101010):");
+		console.log(`   Username: ${academicUsername2}`);
+		console.log(`   Password: ${academicPassword2}`);
+		console.log(`   Role: academic_affairs`);
+		console.log(`   Login Endpoint: POST /api/academic-affairs/login`);
+		console.log(`   Dashboard: GET /api/academic-affairs/dashboard`);
+		console.log(`   Permissions: Join clubs, vote in elections, post academic content, upload documents, resolve academic complaints`);
+
 		console.log("\n" + "=".repeat(60));
-		console.log("🎯 Both users can now login directly to their dashboards!");
+		console.log("🎯 All users can now login directly to their dashboards!");
 		console.log("=".repeat(60) + "\n");
 
 	} catch (error) {
